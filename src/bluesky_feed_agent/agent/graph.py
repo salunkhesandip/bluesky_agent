@@ -245,15 +245,19 @@ async def run_feed_summary_agent(
         # ── Parallel TTS + email ────────────────────────────────────
         audio_task = asyncio.create_task(_safe_tts(response[RESP_SUMMARY]))
         # Wait for audio first so we can attach it to the email
-        audio_path = await audio_task
+        audio_path, tts_error = await audio_task
         response[RESP_AUDIO_PATH] = audio_path
+        if tts_error:
+            response["tts_status"] = f"failed: {tts_error}"
+        else:
+            response["tts_status"] = "sent"
 
         # ── Send email (text only) and Telegram (MP3 only) in parallel ──
         email_task = asyncio.create_task(_safe_email(
             response[RESP_SUMMARY], user_handle or "", None,
         ))
         telegram_task = asyncio.create_task(_safe_telegram(
-            response[RESP_SUMMARY], audio_path,
+            response[RESP_SUMMARY], audio_path, tts_error,
         ))
 
         response[RESP_EMAIL_STATUS] = await email_task
@@ -273,20 +277,13 @@ async def run_feed_summary_agent(
     return response
 
 
-async def _safe_tts(summary: str) -> Optional[str]:
-    """Generate TTS audio, returning None on failure instead of raising.
-    
-    Args:
-        summary: Summary text to convert to audio
-        
-    Returns:
-        Path to generated MP3 file or None on failure
-    """
+async def _safe_tts(summary: str) -> tuple[Optional[str], Optional[str]]:
+    """Generate TTS audio, returning (audio_path, error_message)."""
     try:
-        return await generate_summary_audio(summary)
+        return await generate_summary_audio(summary), None
     except Exception as e:
         logger.error("TTS generation failed: %s", e)
-        return None
+        return None, str(e)
 
 
 async def _safe_email(summary: str, user_handle: str, audio_path: Optional[str]) -> str:
@@ -310,17 +307,22 @@ async def _safe_email(summary: str, user_handle: str, audio_path: Optional[str])
         return f"failed: {e}"
 
 
-async def _safe_telegram(summary: str, audio_path: Optional[str]) -> str:
+async def _safe_telegram(
+    summary: str, audio_path: Optional[str], tts_error: Optional[str] = None
+) -> str:
     """Send to Telegram with MP3 audio, returning status string instead of raising.
     
     Args:
         summary: Summary text to extract thematic overview from
         audio_path: Path to MP3 audio file to send
+        tts_error: Optional TTS error that occurred before audio generation
         
     Returns:
         Status string: "sent", "skipped", or error message
     """
     try:
+        if not audio_path and tts_error:
+            return f"skipped: TTS failed before Telegram send: {tts_error}"
         # Extract thematic overview (first sentence after date header)
         thematic_overview = _extract_thematic_overview(summary)
         return await send_summary_to_telegram(audio_path, thematic_overview)

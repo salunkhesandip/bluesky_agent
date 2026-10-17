@@ -41,6 +41,12 @@ async def main(user_handle: Optional[str] = None) -> None:
 
     if result.get("email_status"):
         logger.info(f"Email status: {result['email_status']}")
+    if result.get("telegram_status"):
+        logger.info(f"Telegram status: {result['telegram_status']}")
+    if result.get("tts_status"):
+        logger.info(f"TTS status: {result['tts_status']}")
+    if result.get("audio_path"):
+        logger.info(f"Audio file: {result['audio_path']}")
 
     logger.info(f"Program ended at {time.strftime('%Y-%m-%d %H:%M:%S')}")
 
