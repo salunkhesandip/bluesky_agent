@@ -1,0 +1,78 @@
+name: Daily Bluesky Feed
+
+on:
+  schedule:
+    - cron: "5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-bluesky-feed
+  cancel-in-progress: false
+
+jobs:
+  run-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: daily-agent
+
+    steps:
+      - name: Check Chicago 8 AM window
+        id: should_run
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          chicago_hour="$(TZ=America/Chicago date +%H)"
+          if [ "$chicago_hour" = "08" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Skip outside 8 AM CT
+        if: steps.should_run.outputs.run != 'true'
+        run: echo "Skipping run outside 8 AM America/Chicago."
+
+      - name: Checkout
+        if: steps.should_run.outputs.run == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        if: steps.should_run.outputs.run == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup uv
+        if: steps.should_run.outputs.run == 'true'
+        uses: astral-sh/setup-uv@v4
+
+      - name: Install dependencies
+        if: steps.should_run.outputs.run == 'true'
+        run: uv sync
+
+      - name: Run agent
+        if: steps.should_run.outputs.run == 'true'
+        env:
+          BLUESKY_USERNAME: ${{ secrets.BLUESKY_USERNAME }}
+          BLUESKY_PASSWORD: ${{ secrets.BLUESKY_PASSWORD }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          EDGE_TTS_VOICE: ${{ vars.EDGE_TTS_VOICE }}
+          FEED_USER: ${{ vars.FEED_USER }}
+        shell: bash
+        run: |
+          if [ -n "$FEED_USER" ]; then
+            uv run python main.py --user "$FEED_USER"
+          else
+            uv run python main.py
+          fi

@@ -130,6 +130,29 @@ python main.py
 python main.py --user pbsnews.org
 ```
 
+## Automate Daily Runs with GitHub Actions
+
+This repository includes a scheduled workflow at [.github/workflows/daily-feed.yml](.github/workflows/daily-feed.yml).
+
+- It checks every hour and runs only at **8:00 AM America/Chicago** (DST-safe).
+- You can also run it immediately from the **Actions** tab via **Run workflow**.
+
+### Configure secure secrets (recommended)
+
+Use an environment so secrets are protected by reviewer rules:
+
+1. In GitHub: **Settings → Environments → New environment**.
+2. Name it `daily-agent` (matches workflow).
+3. Add **required reviewers** (optional but recommended).
+4. Add environment secrets:
+   - `BLUESKY_USERNAME`
+   - `BLUESKY_PASSWORD`
+   - `GOOGLE_API_KEY`
+   - Optional: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+5. Add environment variables (optional):
+   - `FEED_USER` (to run `--user <handle>` daily)
+   - `EDGE_TTS_VOICE`
+
 ## Agent Workflow
 
 The agent executes the following workflow:
