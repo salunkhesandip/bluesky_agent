@@ -71,6 +71,8 @@ jobs:
           FEED_USER: ${{ vars.FEED_USER }}
         shell: bash
         run: |
+          export EDGE_TTS_VOICE="${EDGE_TTS_VOICE:-en-US-AriaNeural}"
+
           if [ -n "$FEED_USER" ]; then
             uv run python main.py --user "$FEED_USER"
           else

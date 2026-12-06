@@ -5,6 +5,8 @@ import os
 
 import edge_tts
 
+DEFAULT_TTS_VOICE = "en-US-AriaNeural"
+
 
 async def generate_summary_audio(summary: str, output_path: str | None = None) -> str:
     """Convert summary text to an MP3 audio file using edge-tts.
@@ -17,7 +19,7 @@ async def generate_summary_audio(summary: str, output_path: str | None = None) -
     Returns:
         Path to the generated MP3 audio file
     """
-    voice = os.getenv("EDGE_TTS_VOICE", "en-US-AriaNeural")
+    voice = (os.getenv("EDGE_TTS_VOICE") or "").strip() or DEFAULT_TTS_VOICE
 
     if output_path is None:
         fd, output_path = tempfile.mkstemp(suffix=".mp3", prefix="bluesky_summary_")
