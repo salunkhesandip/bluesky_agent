@@ -134,7 +134,7 @@ python main.py --user pbsnews.org
 
 This repository includes a scheduled workflow at [.github/workflows/daily-feed.yml](.github/workflows/daily-feed.yml).
 
-- It runs once daily at **14:00 UTC** (8:00 AM Central Standard Time).
+- It runs once daily at **11:00 UTC** (5:00 AM Central Standard Time).
 - You can also run it immediately from the **Actions** tab via **Run workflow**.
 
 ### Configure secure secrets (recommended)
