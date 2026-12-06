@@ -149,9 +149,23 @@ Use an environment so secrets are protected by reviewer rules:
    - `BLUESKY_PASSWORD`
    - `GOOGLE_API_KEY`
    - Optional: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+   - Optional for Gmail in Actions: `GMAIL_CREDENTIALS_JSON_B64`, `GMAIL_TOKEN_JSON_B64`
 5. Add environment variables (optional):
    - `FEED_USER` (to run `--user <handle>` daily)
    - `EDGE_TTS_VOICE`
+   - For Gmail send: `GMAIL_OAUTH_ENABLED=true`, `SUMMARY_EMAIL_TO=you@example.com`, `GMAIL_OAUTH_FLOW=manual`
+
+For Gmail secrets, base64-encode your local files before saving to GitHub secrets:
+
+```bash
+base64 < credentials.json | tr -d '\n'
+base64 < token.json | tr -d '\n'
+```
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("credentials.json"))
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("token.json"))
+```
 
 ## Agent Workflow
 

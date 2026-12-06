@@ -42,9 +42,30 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           EDGE_TTS_VOICE: ${{ vars.EDGE_TTS_VOICE }}
           FEED_USER: ${{ vars.FEED_USER }}
+          GMAIL_OAUTH_ENABLED: ${{ vars.GMAIL_OAUTH_ENABLED }}
+          SUMMARY_EMAIL_TO: ${{ vars.SUMMARY_EMAIL_TO }}
+          GMAIL_OAUTH_FLOW: ${{ vars.GMAIL_OAUTH_FLOW }}
+          GMAIL_CREDENTIALS_JSON_B64: ${{ secrets.GMAIL_CREDENTIALS_JSON_B64 }}
+          GMAIL_TOKEN_JSON_B64: ${{ secrets.GMAIL_TOKEN_JSON_B64 }}
         shell: bash
         run: |
           export EDGE_TTS_VOICE="${EDGE_TTS_VOICE:-en-US-AriaNeural}"
+          export GMAIL_CREDENTIALS_FILE="credentials.json"
+          export GMAIL_TOKEN_FILE="token.json"
+
+          if [ -n "${GMAIL_CREDENTIALS_JSON_B64:-}" ]; then
+            printf '%s' "$GMAIL_CREDENTIALS_JSON_B64" | base64 --decode > "$GMAIL_CREDENTIALS_FILE"
+          fi
+
+          if [ -n "${GMAIL_TOKEN_JSON_B64:-}" ]; then
+            printf '%s' "$GMAIL_TOKEN_JSON_B64" | base64 --decode > "$GMAIL_TOKEN_FILE"
+          fi
+
+          gmail_enabled="$(printf '%s' "${GMAIL_OAUTH_ENABLED:-false}" | tr '[:upper:]' '[:lower:]')"
+          if [ "$gmail_enabled" = "true" ] && [ ! -f "$GMAIL_CREDENTIALS_FILE" ]; then
+            echo "::error::Gmail OAuth is enabled but GMAIL_CREDENTIALS_JSON_B64 secret is missing."
+            exit 1
+          fi
 
           if [ -n "$FEED_USER" ]; then
             uv run python main.py --user "$FEED_USER"
