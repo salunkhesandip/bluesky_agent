@@ -52,6 +52,9 @@ jobs:
           export EDGE_TTS_VOICE="${EDGE_TTS_VOICE:-en-US-AriaNeural}"
           export GMAIL_CREDENTIALS_FILE="credentials.json"
           export GMAIL_TOKEN_FILE="token.json"
+          export GMAIL_OAUTH_ENABLED="${GMAIL_OAUTH_ENABLED:-false}"
+          export SUMMARY_EMAIL_TO="${SUMMARY_EMAIL_TO:-}"
+          export GMAIL_OAUTH_FLOW="${GMAIL_OAUTH_FLOW:-local}"
 
           if [ -n "${GMAIL_CREDENTIALS_JSON_B64:-}" ]; then
             printf '%s' "$GMAIL_CREDENTIALS_JSON_B64" | base64 --decode > "$GMAIL_CREDENTIALS_FILE"
@@ -61,7 +64,7 @@ jobs:
             printf '%s' "$GMAIL_TOKEN_JSON_B64" | base64 --decode > "$GMAIL_TOKEN_FILE"
           fi
 
-          gmail_enabled="$(printf '%s' "${GMAIL_OAUTH_ENABLED:-false}" | tr '[:upper:]' '[:lower:]')"
+          gmail_enabled="$(printf '%s' "${GMAIL_OAUTH_ENABLED}" | tr '[:upper:]' '[:lower:]')"
           if [ "$gmail_enabled" = "true" ] && [ ! -f "$GMAIL_CREDENTIALS_FILE" ]; then
             echo "::error::Gmail OAuth is enabled but GMAIL_CREDENTIALS_JSON_B64 secret is missing."
             exit 1
