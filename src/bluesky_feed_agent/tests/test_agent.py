@@ -1,8 +1,10 @@
 """Tests for the Bluesky feed agent."""
 
+import asyncio
 import pytest
 from unittest.mock import Mock, patch
-from bluesky_feed_agent.agent.graph import _normalize_summary
+from bluesky_feed_agent.agent.graph import _invoke_llm, _normalize_summary
+from bluesky_feed_agent.agent import graph
 from bluesky_feed_agent.states import BlueskyFeedState
 from bluesky_feed_agent.tools import filter_posts, format_posts_for_llm
 
@@ -102,6 +104,32 @@ def test_normalize_summary_from_list_like_llm_response():
     value = ["This is a summary.", "This is more context."]
 
     assert _normalize_summary(value) == "This is a summary.\nThis is more context."
+
+
+def test_llm_invocation_retries_once(monkeypatch):
+    """Gemini failures should produce one initial call and one retry."""
+    calls = 0
+    response = type("Response", (), {"content": "summary"})()
+
+    class FakeLLM:
+        async def ainvoke(self, _messages):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("429 RESOURCE_EXHAUSTED")
+            return response
+
+    monkeypatch.setattr(graph, "_get_llm", lambda _model=None: FakeLLM())
+
+    async def no_sleep(_seconds):
+        return None
+
+    monkeypatch.setattr(asyncio, "sleep", no_sleep)
+
+    result = asyncio.run(_invoke_llm([]))
+
+    assert result is response
+    assert calls == 2
 
 
 if __name__ == "__main__":

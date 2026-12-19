@@ -12,6 +12,8 @@ from bluesky_feed_agent.config import (
     CHUNK_SIZE,
     DEFAULT_LLM_MODEL,
     DEFAULT_TEMPERATURE,
+    LLM_FALLBACK_MODELS,
+    LLM_TIMEOUT,
     logger,
 )
 from bluesky_feed_agent.prompts import get_chunk_merge_prompt, get_summary_prompt
@@ -40,22 +42,75 @@ RESP_TELEGRAM_STATUS = "telegram_status"
 
 
 # ── Helper: LLM singleton ───────────────────────────────────────────────
-_llm_instance: ChatGoogleGenerativeAI | None = None
+_llm_instances: dict[str, ChatGoogleGenerativeAI] = {}
 
 
-def _get_llm() -> ChatGoogleGenerativeAI:
-    """Return a cached LLM instance."""
-    global _llm_instance
-    if _llm_instance is None:
+def _get_llm(model: str | None = None) -> ChatGoogleGenerativeAI:
+    """Return a cached LLM instance for the requested model."""
+    selected_model = model or os.getenv("LLM_MODEL", "").strip() or DEFAULT_LLM_MODEL
+    if selected_model not in _llm_instances:
         api_key = get_openai_api_key()
-        model = os.getenv("LLM_MODEL", DEFAULT_LLM_MODEL)
         temperature = float(os.getenv("LLM_TEMPERATURE", str(DEFAULT_TEMPERATURE)))
-        _llm_instance = ChatGoogleGenerativeAI(
-            model=model,
+        logger.info("Using LLM model: %s", selected_model)
+        _llm_instances[selected_model] = ChatGoogleGenerativeAI(
+            model=selected_model,
             temperature=temperature,
             google_api_key=api_key,
+            max_retries=1,
         )
-    return _llm_instance
+    return _llm_instances[selected_model]
+
+
+_RETRYABLE_CODES = ("503", "429", "UNAVAILABLE", "rate limit", "quota")
+
+
+def _is_retryable(exc: BaseException) -> bool:
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError)):
+        return True
+    msg = str(exc).lower()
+    return any(code.lower() in msg for code in _RETRYABLE_CODES)
+
+
+async def _invoke_llm(messages: list[HumanMessage]) -> Any:
+    """Invoke one model, then fall back when capacity or availability fails."""
+    configured_primary = os.getenv("LLM_MODEL", "").strip() or DEFAULT_LLM_MODEL
+    configured_fallbacks = [
+        item.strip()
+        for item in os.getenv("LLM_FALLBACK_MODELS", "").split(",")
+        if item.strip()
+    ]
+    models = [configured_primary]
+    models.extend(configured_fallbacks or list(LLM_FALLBACK_MODELS))
+    models = list(dict.fromkeys(models))
+
+    last_error: Exception | None = None
+    for model_index, model in enumerate(models):
+        try:
+            llm = _get_llm(model)
+            return await asyncio.wait_for(llm.ainvoke(messages), timeout=LLM_TIMEOUT)
+        except Exception as exc:
+            # asyncio.TimeoutError stringifies to "" — make it explicit.
+            if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) and not str(exc):
+                exc = TimeoutError(f"LLM request timed out after {LLM_TIMEOUT}s")
+            last_error = exc
+            msg = str(exc).lower()
+            availability_error = (
+                _is_retryable(exc)
+                or "not_found" in msg
+                or "404" in msg
+            )
+            if not availability_error:
+                raise exc
+            if model_index == len(models) - 1:
+                raise exc
+            logger.warning(
+                "_invoke_llm: model %s failed (%s). Falling back to %s...",
+                model,
+                exc,
+                models[model_index + 1],
+            )
+            await asyncio.sleep(2)
+    raise last_error or RuntimeError("LLM invocation failed")
 
 
 # ── Graph nodes ──────────────────────────────────────────────────────────
@@ -122,8 +177,6 @@ async def summarize_feed_node(state: BlueskyFeedState) -> BlueskyFeedState:
             state.error = "No feed content to summarize"
             return state
 
-        llm = _get_llm()
-
         # ── Chunking: split long feeds into batches ─────────────────
         lines = state.raw_feed_text.split("\n")
         # Each "post block" is delimited by the separator line
@@ -145,7 +198,7 @@ async def summarize_feed_node(state: BlueskyFeedState) -> BlueskyFeedState:
         if len(post_blocks) <= CHUNK_SIZE:
             # Single-shot summarisation (use async LLM entrypoint)
             prompt = get_summary_prompt(feed_with_date)
-            response = await llm.ainvoke([HumanMessage(content=prompt)])
+            response = await _invoke_llm([HumanMessage(content=prompt)])
             state.summary = _normalize_summary(response.content)
         else:
             # Chunk → summarise each in parallel → merge
@@ -164,13 +217,13 @@ async def summarize_feed_node(state: BlueskyFeedState) -> BlueskyFeedState:
             ]
 
             # Invoke LLM on all chunks in parallel
-            chunk_calls = [llm.ainvoke([HumanMessage(content=p)]) for p in chunk_prompts]
+            chunk_calls = [_invoke_llm([HumanMessage(content=p)]) for p in chunk_prompts]
             chunk_responses = await asyncio.gather(*chunk_calls)
             partial_summaries = [_normalize_summary(r.content) for r in chunk_responses]
 
             # Merge partial summaries with a single LLM call
             merge_prompt = get_chunk_merge_prompt(partial_summaries)
-            merged = await llm.ainvoke([HumanMessage(content=merge_prompt)])
+            merged = await _invoke_llm([HumanMessage(content=merge_prompt)])
             state.summary = _normalize_summary(merged.content)
 
         # ── state pruning: drop raw text after summarisation ─────────

@@ -29,6 +29,11 @@ logging.getLogger("google_genai.models").setLevel(logging.ERROR)
 
 # LLM Configuration
 DEFAULT_LLM_MODEL = "gemini-4-hydrogen"
+LLM_FALLBACK_MODELS = (
+    "models/gemini-3.8-flash",
+    "models/gemini-3.5-flash-lite",
+    "models/gemini-3.1-flash-lite",
+)
 DEFAULT_TEMPERATURE = 0.7
 
 # Bluesky Feed Configuration
@@ -46,7 +51,7 @@ DUPLICATE_SIMILARITY_THRESHOLD = 0.85  # near-duplicate Jaccard threshold
 CHUNK_SIZE = 150
 
 # Retry configuration
-MAX_RETRIES = 3
+MAX_RETRIES = 2  # Initial attempt plus one retry
 RETRY_BACKOFF_BASE = 2  # exponential back-off base in seconds
 
 # Prompt Templates
@@ -54,7 +59,7 @@ DEFAULT_SUMMARY_LENGTH = "3-7 paragraphs"
 
 # Timeouts (in seconds)
 BLUESKY_TIMEOUT = 30
-LLM_TIMEOUT = 60
+LLM_TIMEOUT = 120
 
 # Cache TTL (seconds) – how long a fetched feed is considered fresh
 FEED_CACHE_TTL = 300  # 5 minutes
