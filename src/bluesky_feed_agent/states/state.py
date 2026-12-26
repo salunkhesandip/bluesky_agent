@@ -10,6 +10,9 @@ class BlueskyFeedState(BaseModel):
     posts: list[dict] = []
     """List of posts fetched from Bluesky feed"""
 
+    post_count: int = 0
+    """Number of posts selected before raw state is pruned"""
+
     raw_feed_text: Optional[str] = None
     """Raw text representation of the feed"""
 

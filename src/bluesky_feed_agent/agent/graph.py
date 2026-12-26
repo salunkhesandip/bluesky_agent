@@ -11,9 +11,12 @@ from langgraph.graph import END, StateGraph
 from bluesky_feed_agent.config import (
     CHUNK_SIZE,
     DEFAULT_LLM_MODEL,
+    DEFAULT_MIN_LIKES,
+    DEFAULT_POST_LIMIT,
     DEFAULT_TEMPERATURE,
     LLM_FALLBACK_MODELS,
     LLM_TIMEOUT,
+    MAX_POST_LIMIT,
     logger,
 )
 from bluesky_feed_agent.prompts import get_chunk_merge_prompt, get_summary_prompt
@@ -28,11 +31,10 @@ from bluesky_feed_agent.utils import (
 )
 
 # ── Constants ──────────────────────────────────────────────────────────
-DEFAULT_POST_LIMIT = 50  # Default number of posts to fetch if not specified in env
 SEPARATOR_THRESHOLD = 10  # Minimum separator line length
-MIN_LIKES = 15  # Minimum likes threshold for filtering posts
 # Response keys
 RESP_POSTS = "posts"
+RESP_POST_COUNT = "post_count"
 RESP_RAW_FEED = "raw_feed"
 RESP_SUMMARY = "summary"
 RESP_ERROR = "error"
@@ -115,16 +117,38 @@ async def _invoke_llm(messages: list[HumanMessage]) -> Any:
 
 # ── Graph nodes ──────────────────────────────────────────────────────────
 
+def _get_int_env(name: str, default: int, minimum: int, maximum: int) -> int:
+    """Read a bounded integer environment setting."""
+    raw_value = os.getenv(name)
+    if raw_value is None or not raw_value.strip():
+        return default
+
+    try:
+        value = int(raw_value)
+    except ValueError:
+        logger.warning("Invalid %s=%r, using default %d", name, raw_value, default)
+        return default
+
+    bounded = min(max(value, minimum), maximum)
+    if bounded != value:
+        logger.warning(
+            "%s=%d is outside %d-%d; using %d",
+            name,
+            value,
+            minimum,
+            maximum,
+            bounded,
+        )
+    return bounded
+
+
 def fetch_feed_node(state: BlueskyFeedState) -> BlueskyFeedState:
     """Fetch posts from Bluesky feed."""
     try:
         username, password = get_bluesky_credentials()
 
-        try:
-            limit = int(os.getenv("POST_LIMIT", str(DEFAULT_POST_LIMIT)))
-        except ValueError:
-            logger.warning("Invalid POST_LIMIT, using default %d", DEFAULT_POST_LIMIT)
-            limit = DEFAULT_POST_LIMIT
+        limit = _get_int_env("POST_LIMIT", DEFAULT_POST_LIMIT, 1, MAX_POST_LIMIT)
+        min_likes = _get_int_env("MIN_LIKES", DEFAULT_MIN_LIKES, 0, 1_000_000)
 
         client = BlueskyClient(username=username, password=password)
 
@@ -134,11 +158,20 @@ def fetch_feed_node(state: BlueskyFeedState) -> BlueskyFeedState:
             )
         else:
             posts = client.get_home_feed(
-                limit=limit, sort_by_likes=True, filter_replies=True, min_likes=MIN_LIKES,
+                limit=limit,
+                sort_by_likes=True,
+                filter_replies=True,
+                min_likes=min_likes,
             )
 
         state.posts = posts
-        logger.info("fetch_feed_node: %d posts loaded", len(posts))
+        state.post_count = len(posts)
+        logger.info(
+            "fetch_feed_node: %d posts loaded (limit=%d, min_likes=%d)",
+            len(posts),
+            limit,
+            min_likes,
+        )
         return state
 
     except Exception as e:
@@ -422,6 +455,7 @@ def _build_response(result: Any) -> Dict[str, Any]:
         summary = _normalize_summary(result.get("summary"))
         return {
             RESP_POSTS: result.get("posts"),
+            RESP_POST_COUNT: result.get("post_count", len(result.get("posts") or [])),
             RESP_RAW_FEED: result.get("raw_feed_text"),
             RESP_SUMMARY: summary,
             RESP_ERROR: result.get("error"),
@@ -430,6 +464,7 @@ def _build_response(result: Any) -> Dict[str, Any]:
         # Handle BlueskyFeedState object
         return {
             RESP_POSTS: result.posts,
+            RESP_POST_COUNT: result.post_count,
             RESP_RAW_FEED: result.raw_feed_text,
             RESP_SUMMARY: _normalize_summary(result.summary),
             RESP_ERROR: result.error,

@@ -36,7 +36,7 @@ async def main(user_handle: Optional[str] = None) -> None:
         logger.info(f"Program ended at {time.strftime('%Y-%m-%d %H:%M:%S')}")
         return
 
-    logger.info(f"Fetched {len(result['posts'])} posts from Bluesky")
+    logger.info(f"Fetched {result['post_count']} posts from Bluesky")
     logger.info("GENERATED SUMMARY:\n" + result["summary"])
 
     if result.get("email_status"):

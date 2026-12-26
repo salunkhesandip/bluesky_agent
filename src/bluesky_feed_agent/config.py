@@ -37,8 +37,9 @@ LLM_FALLBACK_MODELS = (
 DEFAULT_TEMPERATURE = 0.7
 
 # Bluesky Feed Configuration
-DEFAULT_POST_LIMIT = 20
+DEFAULT_POST_LIMIT = 100
 MAX_POST_LIMIT = 100
+DEFAULT_MIN_LIKES = 10
 
 # Post quality filters
 MIN_POST_LENGTH = 15  # ignore very short / empty posts
@@ -53,9 +54,6 @@ CHUNK_SIZE = 150
 # Retry configuration
 MAX_RETRIES = 2  # Initial attempt plus one retry
 RETRY_BACKOFF_BASE = 2  # exponential back-off base in seconds
-
-# Prompt Templates
-DEFAULT_SUMMARY_LENGTH = "3-7 paragraphs"
 
 # Timeouts (in seconds)
 BLUESKY_TIMEOUT = 30

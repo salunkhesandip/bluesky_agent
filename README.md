@@ -185,13 +185,18 @@ Edit `src/bluesky_feed_agent/prompts/summary_prompt.py`:
 SYSTEM_PROMPT = """Your custom system prompt here..."""
 ```
 
-### Adjusting Post Limit
+### Adjusting Feed Coverage
 
-In `src/bluesky_feed_agent/agent/graph.py`, modify the `limit` parameter:
+Set `POST_LIMIT` to a value from 1 to 100 and `MIN_LIKES` to the minimum
+engagement required for a post. The defaults are 100 posts and 10 likes, which
+provides broad coverage without excluding lower-engagement perspectives.
 
-```python
-posts = client.get_home_feed(limit=50)  # Fetch more posts
+```bash
+POST_LIMIT=100
+MIN_LIKES=10
 ```
+
+For scheduled runs, configure these as GitHub Actions repository variables.
 
 ### Using Different LLM Models
 

@@ -3,7 +3,13 @@
 import asyncio
 import pytest
 from unittest.mock import Mock, patch
-from bluesky_feed_agent.agent.graph import _invoke_llm, _normalize_summary
+from bluesky_feed_agent.agent.graph import (
+    _get_int_env,
+    _invoke_llm,
+    _normalize_summary,
+    fetch_feed_node,
+    format_feed_node,
+)
 from bluesky_feed_agent.agent import graph
 from bluesky_feed_agent.states import BlueskyFeedState
 from bluesky_feed_agent.tools import filter_posts, format_posts_for_llm
@@ -89,6 +95,7 @@ def test_bluesky_feed_state():
     assert state.posts == []
     assert state.summary is None
     assert state.error is None
+    assert state.post_count == 0
 
 
 def test_bluesky_feed_state_with_posts(sample_posts):
@@ -104,6 +111,49 @@ def test_normalize_summary_from_list_like_llm_response():
     value = ["This is a summary.", "This is more context."]
 
     assert _normalize_summary(value) == "This is a summary.\nThis is more context."
+
+
+def test_get_int_env_uses_and_bounds_configured_values(monkeypatch):
+    monkeypatch.setenv("POST_LIMIT", "250")
+    assert _get_int_env("POST_LIMIT", 100, 1, 100) == 100
+
+    monkeypatch.setenv("POST_LIMIT", "not-a-number")
+    assert _get_int_env("POST_LIMIT", 100, 1, 100) == 100
+
+
+def test_fetch_feed_uses_broad_defaults(monkeypatch):
+    class FakeClient:
+        def __init__(self, username, password):
+            pass
+
+        def get_home_feed(self, **kwargs):
+            assert kwargs == {
+                "limit": 100,
+                "sort_by_likes": True,
+                "filter_replies": True,
+                "min_likes": 10,
+            }
+            return [{"text": "A sufficiently detailed post from the broad feed."}]
+
+    monkeypatch.delenv("POST_LIMIT", raising=False)
+    monkeypatch.delenv("MIN_LIKES", raising=False)
+    monkeypatch.setattr(graph, "get_bluesky_credentials", lambda: ("user", "pass"))
+    monkeypatch.setattr(graph, "BlueskyClient", FakeClient)
+
+    state = fetch_feed_node(BlueskyFeedState())
+
+    assert state.post_count == 1
+    assert len(state.posts) == 1
+    assert state.error is None
+
+
+def test_format_feed_preserves_count_after_pruning(sample_posts):
+    state = BlueskyFeedState(posts=sample_posts, post_count=len(sample_posts))
+
+    result = format_feed_node(state)
+
+    assert result.posts == []
+    assert result.post_count == 2
 
 
 def test_llm_invocation_retries_once(monkeypatch):

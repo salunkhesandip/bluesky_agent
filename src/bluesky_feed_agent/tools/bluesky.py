@@ -81,7 +81,13 @@ class BlueskyClient:
         self.client = Client()
         self.client.login(username, password)
 
-    def get_home_feed(self, limit: int = 20, sort_by_likes: bool = True, filter_replies: bool = True, min_likes: int = 0) -> list[dict]:
+    def get_home_feed(
+        self,
+        limit: int = 100,
+        sort_by_likes: bool = True,
+        filter_replies: bool = True,
+        min_likes: int = 0,
+    ) -> list[dict]:
         """Fetch posts from user's home feed.
 
         Args:
@@ -93,7 +99,11 @@ class BlueskyClient:
         Returns:
             List of posts with text content
         """
-        cache_key = _cache_key("home", "", limit)
+        cache_key = _cache_key(
+            "home",
+            f"sort={sort_by_likes}:replies={filter_replies}:likes={min_likes}",
+            limit,
+        )
         cached = _get_cached(cache_key)
         if cached is not None:
             return cached
@@ -146,7 +156,7 @@ class BlueskyClient:
         Returns:
             List of posts with text content
         """
-        cache_key = _cache_key("user", handle, limit)
+        cache_key = _cache_key("user", f"{handle}:sort={sort_by_likes}", limit)
         cached = _get_cached(cache_key)
         if cached is not None:
             return cached
